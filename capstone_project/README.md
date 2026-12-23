@@ -48,6 +48,8 @@ Each function started with a baseline set of points that scales with its dimensi
 - **Round 3:** a separate beta per function, as in the table above.
 - **Rounds 4 and 5:** the same settings. In round 5 I added the repeat-query guard.
 
+For the sources behind each design choice, the libraries considered, an ARD experiment and the known limitations, see [docs/technical_justification.md](docs/technical_justification.md).
+
 ## Repository structure
 
 ```
@@ -62,6 +64,7 @@ capstone_project/
 ├── notebooks/                       # early experiments and scratch work
 ├── results/queries_log.md           # queries submitted and the scores returned
 ├── docs/reflections.md              # discussion board reflections
+├── docs/technical_justification.md  # sources and reasoning for each design choice
 ├── requirements.txt
 └── README.md
 ```

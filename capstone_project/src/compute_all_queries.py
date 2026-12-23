@@ -22,6 +22,10 @@ from sklearn.gaussian_process.kernels import RBF, WhiteKernel
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 BASE_DIR = os.path.join(SCRIPT_DIR, "..", "data")
 N_FUNCTIONS = 8
+# ARD (Automatic Relevance Determination): give each input its own length-scale,
+# so the GP can learn that some inputs matter more than others.
+# Rounds 1-6 were computed with this OFF (a single shared length-scale). Set True to try ARD.
+USE_ARD = False
 MIN_DIST_FROM_OBSERVED = 0.02  # candidates closer than this to a past query are ignored
 
 # --- Exploration/exploitation control, per function ---
@@ -57,7 +61,8 @@ def propose_next_point(X, Y, beta, seed=0):
     # Wider length-scale bounds let the GP consider shorter length-scales
     # (i.e. less smoothing), which keeps posterior uncertainty higher away
     # from observed points rather than assuming broad similarity too readily.
-    kernel = RBF(length_scale=0.2, length_scale_bounds=(1e-3, 1e1)) + WhiteKernel(
+    init_ls = [0.2] * n_dims if USE_ARD else 0.2
+    kernel = RBF(length_scale=init_ls, length_scale_bounds=(1e-3, 1e1)) + WhiteKernel(
         noise_level=1e-6, noise_level_bounds=(1e-10, 1e-1)
     )
     gp = GaussianProcessRegressor(kernel=kernel, normalize_y=True, n_restarts_optimizer=8)
@@ -85,7 +90,7 @@ def propose_next_point(X, Y, beta, seed=0):
 
     best_idx = np.argmax(acquisition)
     next_x = candidates[best_idx]
-    return next_x, n_points, n_dims
+    return next_x, n_points, n_dims, gp.kernel_
 
 
 results = {}
@@ -103,12 +108,13 @@ for i in range(1, N_FUNCTIONS + 1):
     Y = np.load(outputs_path)
 
     beta = BETA_BY_FUNCTION[i]
-    next_x, n_points, n_dims = propose_next_point(X, Y, beta)
+    next_x, n_points, n_dims, fitted = propose_next_point(X, Y, beta)
     formatted = "-".join(f"{v:.6f}" for v in next_x)
     results[i] = formatted
 
     print(f"Function {i} ({n_dims}-D, {n_points} points so far, beta={beta}):")
-    print(f"  {formatted}\n")
+    print(f"  {formatted}")
+    print(f"  fitted kernel: {fitted}\n")
 
 print("=" * 50)
 print("Summary — copy these into the portal:")
