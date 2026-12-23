@@ -1,5 +1,5 @@
-module_14/
-module_15/
-module_16/
-module_17/
-module_18/
+*
+!.gitignore
+!README.md
+!capstone_project/
+!capstone_project/**
