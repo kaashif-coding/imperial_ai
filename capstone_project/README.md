@@ -60,6 +60,7 @@ capstone_project/
 ├── src/
 │   ├── append_weekly_data.py        # adds each week's new results to the .npy files
 │   ├── compute_all_queries.py       # fits the GPs and proposes the next 8 queries
+│   ├── tune_kernels.py              # compares kernels per function with leave-one-out cross-validation
 │   └── dedupe_function_data.py      # one-off cleanup for accidental duplicate rows
 ├── notebooks/                       # early experiments and scratch work
 ├── results/queries_log.md           # queries submitted and the scores returned

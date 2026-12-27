@@ -17,15 +17,25 @@ import glob
 import os
 import numpy as np
 from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import RBF, WhiteKernel
+from sklearn.gaussian_process.kernels import RBF, Matern, WhiteKernel
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 BASE_DIR = os.path.join(SCRIPT_DIR, "..", "data")
 N_FUNCTIONS = 8
-# ARD (Automatic Relevance Determination): give each input its own length-scale,
-# so the GP can learn that some inputs matter more than others.
-# Rounds 1-6 were computed with this OFF (a single shared length-scale). Set True to try ARD.
-USE_ARD = False
+# --- Kernel choice per function (round 7) ---
+# Chosen with src/tune_kernels.py using leave-one-out cross-validation on the
+# 16-point datasets. ARD = one length-scale per input. Rounds 1-6 used a
+# single shared RBF kernel for every function.
+KERNEL_BY_FUNCTION = {
+    1: "Matern1.5",       # no kernel beat guessing the mean here, low confidence
+    2: "Matern2.5-ARD",   # ARD clearly better (0.66 vs 1.00)
+    3: "Matern1.5",       # no kernel beat guessing the mean here, low confidence
+    4: "RBF",             # all kernels equal within noise, keep the simplest
+    5: "Matern2.5",
+    6: "Matern1.5",
+    7: "Matern2.5",
+    8: "Matern2.5-ARD",   # ARD clearly better (0.18 vs 0.27)
+}
 MIN_DIST_FROM_OBSERVED = 0.02  # candidates closer than this to a past query are ignored
 
 # --- Exploration/exploitation control, per function ---
@@ -55,16 +65,23 @@ def find_file(folder, keyword):
     return matches[0]
 
 
-def propose_next_point(X, Y, beta, seed=0):
+def make_kernel(name, n_dims):
+    """Same settings that were validated in tune_kernels.py."""
+    ls = [0.2] * n_dims if name.endswith("ARD") else 0.2
+    bounds = (1e-2, 1e1)
+    if name.startswith("RBF"):
+        base = RBF(length_scale=ls, length_scale_bounds=bounds)
+    elif name.startswith("Matern1.5"):
+        base = Matern(length_scale=ls, length_scale_bounds=bounds, nu=1.5)
+    else:
+        base = Matern(length_scale=ls, length_scale_bounds=bounds, nu=2.5)
+    return base + WhiteKernel(noise_level=1e-3, noise_level_bounds=(1e-8, 1e-1))
+
+
+def propose_next_point(X, Y, beta, kernel_name, seed=0):
     n_points, n_dims = X.shape
 
-    # Wider length-scale bounds let the GP consider shorter length-scales
-    # (i.e. less smoothing), which keeps posterior uncertainty higher away
-    # from observed points rather than assuming broad similarity too readily.
-    init_ls = [0.2] * n_dims if USE_ARD else 0.2
-    kernel = RBF(length_scale=init_ls, length_scale_bounds=(1e-3, 1e1)) + WhiteKernel(
-        noise_level=1e-6, noise_level_bounds=(1e-10, 1e-1)
-    )
+    kernel = make_kernel(kernel_name, n_dims)
     gp = GaussianProcessRegressor(kernel=kernel, normalize_y=True, n_restarts_optimizer=8)
     gp.fit(X, Y)
 
@@ -89,7 +106,8 @@ def propose_next_point(X, Y, beta, seed=0):
     acquisition[dists < MIN_DIST_FROM_OBSERVED] = -np.inf
 
     best_idx = np.argmax(acquisition)
-    next_x = candidates[best_idx]
+    # Portal values must start with 0, so cap at 0.999999
+    next_x = np.clip(candidates[best_idx], 0.0, 0.999999)
     return next_x, n_points, n_dims, gp.kernel_
 
 
@@ -108,11 +126,11 @@ for i in range(1, N_FUNCTIONS + 1):
     Y = np.load(outputs_path)
 
     beta = BETA_BY_FUNCTION[i]
-    next_x, n_points, n_dims, fitted = propose_next_point(X, Y, beta)
+    next_x, n_points, n_dims, fitted = propose_next_point(X, Y, beta, KERNEL_BY_FUNCTION[i])
     formatted = "-".join(f"{v:.6f}" for v in next_x)
     results[i] = formatted
 
-    print(f"Function {i} ({n_dims}-D, {n_points} points so far, beta={beta}):")
+    print(f"Function {i} ({n_dims}-D, {n_points} points so far, beta={beta}, kernel={KERNEL_BY_FUNCTION[i]}):")
     print(f"  {formatted}")
     print(f"  fitted kernel: {fitted}\n")
 
