@@ -27,7 +27,7 @@ The aim is to find good inputs efficiently, with a limited budget of evaluations
 - **Output:** a single score returned by the portal. The goal is to maximise it.
 - **Storage:** each function has an inputs array (`n_points x n_dims`) and an outputs array (`n_points`) saved as `.npy` files. Row `i` of the inputs matches element `i` of the outputs.
 
-Each function started with a baseline set of points that scales with its dimensionality (10, 10, 15, 30, 20, 20, 30 and 40 points). One point per function is added each week. After four rounds the counts are 14, 14, 19, 34, 24, 24, 34 and 44.
+Each function started with a baseline set of points that scales with its dimensionality (10, 10, 15, 30, 20, 20, 30 and 40 points). One point per function is added each week. After seven rounds the counts are 17, 17, 22, 37, 27, 27, 37 and 47.
 
 ## Approach
 
@@ -47,6 +47,8 @@ Each function started with a baseline set of points that scales with its dimensi
 - **Round 2:** much more exploration, since the data was too sparse to trust the model.
 - **Round 3:** a separate beta per function, as in the table above.
 - **Rounds 4 and 5:** the same settings. In round 5 I added the repeat-query guard.
+- **Rounds 6 and 7:** I added `src/tune_kernels.py`, which compares kernels by leave-one-out cross-validation, and from round 7 each function uses its own kernel (Matern with per-input length-scales for Functions 2 and 8). Betas stayed the same.
+- **Round 8:** same kernels and betas, now with the round 7 results added. Function 2's query is a far corner with no data, so it is an exploration gamble.
 
 For the sources behind each design choice, the libraries considered, an ARD experiment and the known limitations, see [docs/technical_justification.md](docs/technical_justification.md).
 
@@ -88,7 +90,7 @@ Each week:
 - **NumPy** for the data arrays.
 - **scikit-learn** for the Gaussian Process models.
 
-I chose a Gaussian Process because, with 14 to 44 points per function, I need both a prediction and an honest uncertainty estimate. A neural network would overfit on this little data and would not give calibrated uncertainty without extra machinery. The trade-off is flexibility: libraries such as PyTorch with BoTorch would allow custom kernels and proper acquisition optimisation, but scikit-learn is simpler and easier to explain.
+I chose a Gaussian Process because, with 17 to 47 points per function, I need both a prediction and an honest uncertainty estimate. A neural network would overfit on this little data and would not give calibrated uncertainty without extra machinery. The trade-off is flexibility: libraries such as PyTorch with BoTorch would allow custom kernels and proper acquisition optimisation, but scikit-learn is simpler and easier to explain.
 
 ## Limitations and next steps
 
